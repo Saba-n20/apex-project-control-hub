@@ -1,0 +1,148 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (default deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared global primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isProjectOwner(projectId) {
+      return isSignedIn() && (
+        projectId.matches('.*_' + request.auth.uid + '$') ||
+        !exists(/databases/$(database)/documents/projects/$(projectId)) || 
+        get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+      );
+    }
+
+    // Entity-Specific validation helpers (The "Anti-Update-Gap")
+    function isValidProject(data) {
+      return data.keys().hasAll(['name', 'code', 'sponsor', 'startDate', 'endDate', 'overallStatus', 'completionPercentage', 'ownerId'])
+        && (data.keys().size() == 8 || (data.keys().hasAll(['createdAt']) && data.keys().size() == 9))
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 200
+        && data.code is string && data.code.size() > 0 && data.code.size() <= 50
+        && data.sponsor is string && data.sponsor.size() > 0 && data.sponsor.size() <= 200
+        && data.startDate is string && data.startDate.size() == 10
+        && data.endDate is string && data.endDate.size() == 10
+        && data.overallStatus in ['Planning', 'Active', 'On Track', 'At Risk', 'Critical', 'Completed']
+        && data.completionPercentage is number && data.completionPercentage >= 0 && data.completionPercentage <= 100
+        && data.ownerId == request.auth.uid;
+    }
+
+    function isValidMilestone(data) {
+      return data.keys().hasAll(['title', 'dueDate', 'status', 'phase', 'owner'])
+        && (data.keys().size() == 5 || (data.keys().hasAll(['completedDate']) && data.keys().size() == 6))
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.dueDate is string && data.dueDate.size() == 10
+        && (!data.keys().hasAll(['completedDate']) || (data.completedDate is string && data.completedDate.size() == 10))
+        && data.status in ['Pending', 'In Progress', 'Completed', 'Delayed']
+        && data.phase is string && data.phase.size() > 0 && data.phase.size() <= 100
+        && data.owner is string && data.owner.size() > 0 && data.owner.size() <= 100;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['title', 'description', 'assignedTo', 'status', 'priority', 'dueDate', 'estimatedHours', 'actualHours'])
+        && data.keys().size() == 8
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.description is string && data.description.size() <= 1000
+        && data.assignedTo is string && data.assignedTo.size() > 0 && data.assignedTo.size() <= 100
+        && data.status in ['Backlog', 'In Progress', 'In Review', 'Done']
+        && data.priority in ['Low', 'Medium', 'High', 'Critical']
+        && data.dueDate is string && data.dueDate.size() == 10
+        && data.estimatedHours is number && data.estimatedHours >= 0
+        && data.actualHours is number && data.actualHours >= 0;
+    }
+
+    function isValidBudgetLine(data) {
+      return data.keys().hasAll(['category', 'allocated', 'spent', 'forecasted'])
+        && (data.keys().size() == 4 || (data.keys().hasAll(['notes']) && data.keys().size() == 5))
+        && data.category in ['Labor', 'Software', 'Hardware', 'Consulting', 'Travel', 'Contingency']
+        && data.allocated is number && data.allocated >= 0
+        && data.spent is number && data.spent >= 0
+        && data.forecasted is number && data.forecasted >= 0
+        && (!data.keys().hasAll(['notes']) || (data.notes is string && data.notes.size() <= 500));
+    }
+
+    function isValidProjectRisk(data) {
+      return data.keys().hasAll(['title', 'description', 'probability', 'impact', 'mitigation', 'owner', 'status'])
+        && data.keys().size() == 7
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.description is string && data.description.size() <= 1000
+        && data.probability in ['Low', 'Medium', 'High']
+        && data.impact in ['Low', 'Medium', 'High']
+        && data.mitigation is string && data.mitigation.size() <= 1000
+        && data.owner is string && data.owner.size() > 0 && data.owner.size() <= 100
+        && data.status in ['Open', 'Mitigated', 'Closed'];
+    }
+
+    function isValidResource(data) {
+      return data.keys().hasAll(['name', 'role', 'allocatedHours', 'maxCapacity', 'avatarSeed'])
+        && data.keys().size() == 5
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.role is string && data.role.size() > 0 && data.role.size() <= 100
+        && data.allocatedHours is number && data.allocatedHours >= 0
+        && data.maxCapacity is number && data.maxCapacity >= 0
+        && data.avatarSeed is string && data.avatarSeed.size() <= 50;
+    }
+
+    // Projects collection rules (The Master Source of Truth)
+    match /projects/{projectId} {
+      allow create: if isSignedIn() 
+        && isValidId(projectId) 
+        && isValidProject(incoming());
+
+      allow read: if isSignedIn() 
+        && resource.data.ownerId == request.auth.uid;
+
+      allow update: if isSignedIn() 
+        && isProjectOwner(projectId)
+        && isValidProject(incoming());
+
+      allow delete: if isSignedIn() 
+        && resource.data.ownerId == request.auth.uid;
+
+      // Nested subcollections
+      match /milestones/{milestoneId} {
+        allow read: if isSignedIn() && isProjectOwner(projectId);
+        allow write: if isSignedIn() && isValidId(milestoneId) && isProjectOwner(projectId);
+      }
+
+      match /tasks/{taskId} {
+        allow read: if isSignedIn() && isProjectOwner(projectId);
+        allow write: if isSignedIn() && isValidId(taskId) && isProjectOwner(projectId);
+      }
+
+      match /budget/{budgetId} {
+        allow read: if isSignedIn() && isProjectOwner(projectId);
+        allow write: if isSignedIn() && isValidId(budgetId) && isProjectOwner(projectId);
+      }
+
+      match /risks/{riskId} {
+        allow read: if isSignedIn() && isProjectOwner(projectId);
+        allow write: if isSignedIn() && isValidId(riskId) && isProjectOwner(projectId);
+      }
+
+      match /resources/{resourceId} {
+        allow read: if isSignedIn() && isProjectOwner(projectId);
+        allow write: if isSignedIn() && isValidId(resourceId) && isProjectOwner(projectId);
+      }
+    }
+  }
+}

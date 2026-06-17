@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "Enterprise PMO Project Profile record.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Display name of the project" },
+        "code": { "type": "string", "description": "Project identifier tag" },
+        "sponsor": { "type": "string", "description": "Vice president or leadership sponsor" },
+        "startDate": { "type": "string", "format": "date", "description": "Project start date" },
+        "endDate": { "type": "string", "format": "date", "description": "Target completion date" },
+        "overallStatus": { "type": "string", "enum": ["Planning", "Active", "On Track", "At Risk", "Critical", "Completed"] },
+        "completionPercentage": { "type": "integer" },
+        "ownerId": { "type": "string", "description": "Authenticated UID of the project owner" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["name", "code", "sponsor", "startDate", "endDate", "overallStatus", "completionPercentage", "ownerId"]
+    },
+    "Milestone": {
+      "title": "Milestone",
+      "description": "Gate verification record.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "dueDate": { "type": "string", "format": "date" },
+        "completedDate": { "type": "string", "format": "date" },
+        "status": { "type": "string", "enum": ["Pending", "In Progress", "Completed", "Delayed"] },
+        "phase": { "type": "string" },
+        "owner": { "type": "string" }
+      },
+      "required": ["title", "dueDate", "status", "phase", "owner"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Productivity task checklist item.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "assignedTo": { "type": "string" },
+        "status": { "type": "string", "enum": ["Backlog", "In Progress", "In Review", "Done"] },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "dueDate": { "type": "string", "format": "date" },
+        "estimatedHours": { "type": "integer" },
+        "actualHours": { "type": "integer" }
+      },
+      "required": ["title", "description", "assignedTo", "status", "priority", "dueDate", "estimatedHours", "actualHours"]
+    },
+    "BudgetLineItem": {
+      "title": "BudgetLineItem",
+      "description": "Cost center allocation trace.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["Labor", "Software", "Hardware", "Consulting", "Travel", "Contingency"] },
+        "allocated": { "type": "integer" },
+        "spent": { "type": "integer" },
+        "forecasted": { "type": "integer" },
+        "notes": { "type": "string" }
+      },
+      "required": ["category", "allocated", "spent", "forecasted"]
+    },
+    "ProjectRisk": {
+      "title": "ProjectRisk",
+      "description": "Threat vulnerability logs.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "probability": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "impact": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "mitigation": { "type": "string" },
+        "owner": { "type": "string" },
+        "status": { "type": "string", "enum": ["Open", "Mitigated", "Closed"] }
+      },
+      "required": ["title", "description", "probability", "impact", "mitigation", "owner", "status"]
+    },
+    "ResourceAllocation": {
+      "title": "ResourceAllocation",
+      "description": "Team project member track records.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "allocatedHours": { "type": "integer" },
+        "maxCapacity": { "type": "integer" },
+        "avatarSeed": { "type": "string" }
+      },
+      "required": ["name", "role", "allocatedHours", "maxCapacity", "avatarSeed"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Collection of overall project records created and managed by PMO users."
+    },
+    "/projects/{projectId}/milestones/{milestoneId}": {
+      "schema": "Milestone",
+      "description": "Subcollection under each project representing its major milstone targets."
+    },
+    "/projects/{projectId}/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Subcollection of kanban board tasks nested inside individual projects."
+    },
+    "/projects/{projectId}/budget/{budgetId}": {
+      "schema": "BudgetLineItem",
+      "description": "Subcollection tracking fine-grained cost budget lines nested under each project."
+    },
+    "/projects/{projectId}/risks/{riskId}": {
+      "schema": "ProjectRisk",
+      "description": "Subcollection registering threat details and mitigated plans nested under each project."
+    },
+    "/projects/{projectId}/resources/{resourceId}": {
+      "schema": "ResourceAllocation",
+      "description": "Subcollection recording allocated delivery team capacity and hours under each project."
+    }
+  }
+}

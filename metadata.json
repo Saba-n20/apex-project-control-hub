@@ -1,0 +1,6 @@
+{
+  "name": "Project Portfolio Dashboard",
+  "description": "Executive-grade project management dashboard featuring milestone tracking, dynamic task boards, real-time budget forecasting, interactive schedule monitoring, and risk registers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
